@@ -29,3 +29,15 @@ def estimate_distance_m(
     if h_px < min_box_height_px:
         return None
     return real_h * focal_px(frame_w, hfov_deg, frame_h) / h_px
+
+
+def hfov_from_known_distance(box_height_px: float, real_height_m: float, distance_m: float,
+                             frame_width_px: float, frame_height_px: float) -> float:
+    """Distance calibration: the view angle (across the long side) that makes this box read
+    exactly `distance_m`. From distance = real_height x focal / box_height:
+    focal = distance x box_height / real_height, and view angle = 2 x atan(long_side / 2 / focal)."""
+    if box_height_px <= 0 or real_height_m <= 0 or distance_m <= 0:
+        raise ValueError("box height, real height and distance must be above 0")
+    focal = distance_m * box_height_px / real_height_m
+    long_side = max(frame_width_px, frame_height_px)
+    return math.degrees(2 * math.atan((long_side / 2) / focal))

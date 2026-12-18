@@ -20,8 +20,12 @@ apps <--- /ws/viewer: the same JPEG + "overlay" JSON (boxes 0..1, distance, leve
 ```
 
 - The video is never re-encoded on the server. The apps draw the boxes themselves.
-- Detection per second (settings): front 20, back 10, left 8, right 8. The screen gets 30 frames per second.
-- Old frames are dropped, so the delay never grows.
+- Each camera sends what it needs (setting `camera_stream`): front 30 frames a second at 960x540 (far
+  boards readable), back 15, sides 12 at 640x360. The boxes still move smoothly at 30 fps.
+- Detection per second (settings): front 20, back 10, left 8, right 8. Measured on the GTX 1070 on
+  the charger with four cameras: front 17, back 10, sides 7.5.
+- Old frames are dropped, so the delay never grows. On weak Wi-Fi the phone sends fewer frames and
+  lower quality by itself, and goes back up when the Wi-Fi is fine.
 
 ## Where the frames come from
 
@@ -53,7 +57,7 @@ In the apps type `<laptop-ip>:8000`. Keep the laptop on its charger: on battery 
 | --- | --- | --- |
 | Vehicles, people, traffic lights, stop signs | `server/app/core/detector.py` | YOLOv8n (COCO) |
 | Potholes, speed breakers, road signs | `server/app/core/road_objects.py` | our own fine-tuned YOLOv8n (`weights/road_objects.pt`) |
-| Lane lines (lane change check) | `server/app/core/road.py`, `lanes.py` | TwinLiteNet |
+| Lane lines (lane change check) | `server/app/core/road.py`, `lanes.py` | TwinLiteNet, front camera, 4 times a second |
 | Sign boards, English and Urdu | `server/app/core/ocr.py` | EasyOCR, own thread |
 | Same object from picture to picture | `tracker.py`, `smoother.py` | ByteTrack idea, boxes moved at 30 fps |
 | Distance | `distance.py` | real height x focal length / box height (flat things: from the horizon) |
@@ -61,6 +65,24 @@ In the apps type `<laptop-ip>:8000`. Keep the laptop on its charger: on battery 
 | Traffic light colour | `lights.py` | bright red / yellow / green pixels |
 | Night | `night.py` | brighter copy (CLAHE + gamma) only for the AI |
 | Accidents | `incidents.py`, `recorder.py` | hard jolt in the front picture or phone sensors; last 90 s of every camera saved |
+
+## Make the distance right for your phone
+
+Every phone camera sees a slightly different angle. Stand a car (or a person) at a measured distance
+in front of the camera, for example 10 m, and call:
+
+```
+curl -X POST http://localhost:8000/api/calibrate/distance -H "Content-Type: application/json" -d "{\"camera\": \"front\", \"real_distance_m\": 10, \"apply\": true}"
+```
+
+The server measures that object's box and sets the camera angle (`hfov_deg`) so it reads 10 m. Do it at
+5, 10 and 20 m and keep the middle value.
+
+## Accidents
+
+A hard jolt in the front picture is an incident. When the front phone also sends its motion sensors
+(HTTPS page), the picture and the phone must both feel the jolt within 1 second, so a knock on the
+phone holder or a shaky picture alone is not saved; a crash-sized jolt is saved at once.
 
 ## API
 
@@ -72,6 +94,7 @@ Full contract: [docs/protocol.md](docs/protocol.md). Interactive list: `http://<
 - `GET/POST/DELETE /api/incidents...` - saved incidents with one video per camera
 - `GET /api/sources/videos`, `GET/POST/DELETE /api/sources/files` - backup videos as live cameras
 - `PUT /api/videos/upload?name=clip.mp4&camera=back` - add a video, then play it as a camera
+- `POST /api/calibrate/distance` - set the camera angle from an object at a measured distance
 
 ## Tests
 

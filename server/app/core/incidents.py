@@ -16,7 +16,9 @@ when the optical flow runs), so the detection rounds are not slowed down:
   while braking). This uses horizon_y and camera_height_m (Settings); on a video whose camera
   is not measured the speed is only roughly right, so a brake also needs a relative drop.
 
-IncidentDetector turns those numbers into incidents with the rules in its docstring. Every
+IncidentDetector turns those numbers into incidents with the rules in its docstring. While the front
+phone also sends its sensors (2026-12-18, incident_need_both), a hard jolt is saved only when the
+picture and the phone both jolted within incident_agree_s; a crash-sized jolt is saved at once. Every
 threshold is a setting. Nothing here touches the event loop.
 
 Phase B (2026-12-09, code and tests only, not yet tried on a phone in a car): the front phone's
@@ -230,6 +232,12 @@ class IncidentDetector:
         self.reset()
         self._last_report: dict[str, float] = {}
         self.suppressed_jolts = 0  # jolts put down to a pothole / speed breaker (for reports)
+        # Video and sensors agree: kept across video cuts (the sensors do not care about the picture).
+        self._sensor_peaks: deque = deque(maxlen=600)  # (t, up/down jerk in g) of every sensor sample
+        self._last_sensor_t = -1e9  # phone time of the newest sensor sample
+        self._last_motion_t: float | None = None  # phone time of the newest measured front picture
+        self._pending_sensor: tuple[float, tuple] | None = None  # a sensor jolt waiting for the video
+        self.unconfirmed = 0  # jolts dropped because the other side did not feel them (for reports)
 
     def reset(self) -> None:
         """Forget speeds, jolts and pending brakes."""
@@ -243,6 +251,7 @@ class IncidentDetector:
         self._gps: deque = deque()  # (t, m/s) GPS speeds
         self._cut_speeds: deque = deque()  # (t, m/s) raw road speeds for the crash rule
         self._crash: tuple[float, float, list] | None = None  # (cut time, speed before, speeds after)
+        self._pending_video: tuple[float, tuple] | None = None  # a video jolt waiting for the sensors
 
     def note_flat(self, t: float) -> None:
         """A pothole or speed breaker is right in front of / under the car now."""
@@ -257,6 +266,7 @@ class IncidentDetector:
         if m is None:
             return None
         s = self.settings
+        self._last_motion_t = m.t
         if m.cut:
             flat_t, crash = self._flat_t, self._crash
             if crash is None and s.cut_brake:
@@ -267,7 +277,7 @@ class IncidentDetector:
             self._flat_t, self._crash = flat_t, crash
             return None
         t = m.t
-        out = self._jolt(m, s)
+        out = self._agree_video(self._jolt(m, s), m, s) or self._confirm_pending_sensor(m, s)
         crash = self._after_cut(m, s) if self._crash is not None else None
         if s.cut_brake and m.speed is not None and m.points >= s.cut_brake_min_points:
             self._cut_speeds.append((t, m.speed))
@@ -287,12 +297,89 @@ class IncidentDetector:
         s = self.settings
         hit = None
         for x in batch.samples:
-            hit = hit or self._cooled_hit(self._sensor_jolt(x, s), x.t)
+            self._note_sensor(x, s)
+            hit = hit or self._cooled_hit(self._confirm_pending_video(x.t, s), x.t)
+            hit = hit or self._cooled_hit(self._agree_sensor(self._sensor_jolt(x, s), x.t, s), x.t)
             if s.sensor_brake:
                 hit = hit or self._cooled_hit(self._accel_brake(x, s), x.t)
         if s.sensor_brake and batch.speed is not None:
             hit = hit or self._cooled_hit(self._gps_brake(batch.speed_t, batch.speed, s), batch.speed_t)
         return hit
+
+    # ---------------- video and sensors must agree (2026-12-18) ----------------
+    def _sensors_on(self, t: float, s) -> bool:
+        """Is the front phone sending its sensors now (so the video alone must not decide)?"""
+        return s.incident_need_both and t - self._last_sensor_t <= s.sensors_max_age_s
+
+    def _video_on(self, t: float, s) -> bool:
+        """Is the front picture being measured now (so the sensors alone must not decide)?"""
+        return s.incident_need_both and self._last_motion_t is not None and abs(t - self._last_motion_t) <= 1.0
+
+    def _note_sensor(self, x: SensorSample, s) -> None:
+        """Remember this sample's up/down jerk, to confirm a jolt seen in the video."""
+        vertical, _ = self._axes(x, s.sensor_axis_sign)
+        g = abs(vertical) if vertical is not None else math.sqrt(sum(v * v for v in x.acc))
+        self._sensor_peaks.append((x.t, g / G))
+        self._last_sensor_t = max(self._last_sensor_t, x.t)
+
+    def _agree_video(self, jolt, m: Motion, s):
+        """A jolt seen in the video: report it if the sensors felt it too (or are off, or it is a
+        crash); else wait up to incident_agree_s for the sensor samples (they come every 0.5 s)."""
+        if self._pending_video is not None and m.t - self._pending_video[0] > s.incident_agree_s + s.sensors_max_age_s:
+            self._pending_video = None  # the sensors never felt it
+            self.unconfirmed += 1
+        if jolt is None:
+            return None
+        if jolt[1]["shift"] >= s.jolt_crash_shift or not self._sensors_on(m.t, s):
+            return jolt
+        peak = max((g for t, g in self._sensor_peaks if abs(t - m.t) <= s.incident_agree_s), default=0.0)
+        if peak >= s.incident_agree_g:
+            return jolt[0], {**jolt[1], "accel_g": round(peak, 2), "source": "video+sensors"}
+        self._pending_video = (m.t, jolt)
+        return None
+
+    def _confirm_pending_video(self, t: float, s):
+        """A sensor sample: does it confirm the video jolt that is waiting?"""
+        if self._pending_video is None:
+            return None
+        pt, jolt = self._pending_video
+        if t - pt > s.incident_agree_s:  # the sensors are past the window and never felt it
+            self._pending_video = None
+            self.unconfirmed += 1
+            return None
+        if pt - t > s.incident_agree_s:
+            return None
+        g = self._sensor_peaks[-1][1] if self._sensor_peaks else 0.0
+        if g < s.incident_agree_g:
+            return None
+        self._pending_video = None
+        return jolt[0], {**jolt[1], "accel_g": round(g, 2), "source": "video+sensors"}
+
+    def _agree_sensor(self, jolt, t: float, s):
+        """A jolt the phone felt: report it if the picture jumped too (or the video is off, or it is
+        a crash); else wait up to incident_agree_s for the next front pictures."""
+        if jolt is None:
+            return None
+        if jolt[1].get("accel_g", 0) >= s.crash_g or not self._video_on(t, s):
+            return jolt
+        shift = max((a for ti, a in self._shifts if abs(ti - t) <= s.incident_agree_s), default=0.0)
+        if shift >= s.incident_agree_shift:
+            return jolt[0], {**jolt[1], "shift": round(shift, 3), "source": "video+sensors"}
+        self._pending_sensor = (t, jolt)
+        return None
+
+    def _confirm_pending_sensor(self, m: Motion, s):
+        """A measured picture: does it confirm the sensor jolt that is waiting?"""
+        if self._pending_sensor is None:
+            return None
+        pt, jolt = self._pending_sensor
+        if abs(m.shift) >= s.incident_agree_shift and abs(m.t - pt) <= s.incident_agree_s:
+            self._pending_sensor = None
+            return jolt[0], {**jolt[1], "shift": round(abs(m.shift), 3), "source": "video+sensors"}
+        if m.t - pt > s.incident_agree_s:
+            self._pending_sensor = None  # the picture never jumped: a knock on the phone holder
+            self.unconfirmed += 1
+        return None
 
     def _cooled_hit(self, out, t: float):
         """Report a found incident only if its cause is not in its cooldown."""

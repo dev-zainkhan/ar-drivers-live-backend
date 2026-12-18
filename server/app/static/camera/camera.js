@@ -9,7 +9,9 @@
   const state = {
     position: null, file: null, source: null, stream: null, streaming: false, ws: null, replaced: false,
     seq: 0, sent: 0, dropped: 0, lastSent: 0, encoding: false, backoff: 1000,
-    fps: 30, quality: 0.7, rtt: null, wakeLock: null, timers: [], retryTimer: null,
+    fps: 30, quality: 0.7, rtt: null,
+    // adaptive sending: the target from the server (or the phone's own settings) times a level 0.4..1
+    target: { fps: 30, quality: 0.7 }, level: 1, goodTicks: 0, adaptive: { on: true, rtt_ms: 400 }, wakeLock: null, timers: [], retryTimer: null,
   };
   const MAX_BUFFERED = 512 * 1024; // skip frames if the network falls behind
 
@@ -118,9 +120,14 @@
       const m = JSON.parse(ev.data);
       if (m.type === "ack") { setConn("live", "live"); state.backoff = 1000; msg.textContent = "Server accepted " + m.position + " (session " + m.session_id + ")"; }
       else if (m.type === "config") {
-        // phone settings win if the user changed them; otherwise use the server's
-        if (!localStorage.getItem("da.fps")) state.fps = m.fps;
-        if (!localStorage.getItem("da.quality")) state.quality = m.jpeg_quality;
+        // This camera's frame rate and picture size (front sends more than the sides). The phone's
+        // own settings win if the user changed them. Sent again when the settings change.
+        if (!localStorage.getItem("da.fps")) state.target.fps = m.fps;
+        if (!localStorage.getItem("da.quality")) state.target.quality = m.jpeg_quality;
+        if (m.width && m.height) { canvas.width = m.width; canvas.height = m.height; }
+        if (m.adaptive) state.adaptive = m.adaptive;
+        applyLevel();
+        $("sRes").textContent = canvas.width + "x" + canvas.height;
       }
       else if (m.type === "pong") { state.rtt = performance.now() - m.t; $("sRtt").textContent = Math.round(state.rtt) + " ms"; }
       else if (m.type === "replaced") { state.replaced = true; msg.textContent = "Another phone took this position."; stop(); setConn("replaced", "bad"); }
@@ -138,6 +145,24 @@
       state.backoff = Math.min(state.backoff * 2, 5000);
       state.retryTimer = setTimeout(connect, wait);
     };
+  }
+
+  // ---- adaptive sending: slow Wi-Fi -> fewer frames and lower quality, then back up ----
+  function applyLevel() {
+    state.fps = Math.max(5, Math.round(state.target.fps * state.level));
+    state.quality = Math.max(0.4, Number((state.target.quality - (1 - state.level) * 0.5).toFixed(2)));
+  }
+  /** Called every 2 s with the frames sent and skipped since the last call. */
+  function adapt(sent, dropped) {
+    if (!state.adaptive.on) { state.level = 1; applyLevel(); return; }
+    const ws = state.ws;
+    const slow = (state.rtt != null && state.rtt > state.adaptive.rtt_ms)
+      || dropped > Math.max(2, sent * 0.15)
+      || (ws && ws.bufferedAmount > MAX_BUFFERED / 2);
+    if (slow) { state.level = Math.max(0.4, state.level - 0.2); state.goodTicks = 0; }
+    else if (state.level < 1 && ++state.goodTicks >= 3) { state.level = Math.min(1, state.level + 0.1); state.goodTicks = 0; }
+    applyLevel();
+    $("sAdapt").textContent = state.level < 1 ? `slowed to ${state.fps} fps (weak Wi-Fi)` : "";
   }
 
   // ---- frames ----
@@ -230,8 +255,9 @@
 
   // ---- start / stop ----
   async function start() {
-    state.fps = Number($("fps").value) || 30;
-    state.quality = Number($("quality").value) || 0.7;
+    state.target = { fps: Number($("fps").value) || 30, quality: Number($("quality").value) || 0.7 };
+    state.level = 1; state.goodTicks = 0;
+    applyLevel();
     state.streaming = true; state.replaced = false; state.ws = null;
     state.seq = 0; state.sent = 0; state.dropped = 0; state.backoff = 1000;
     document.querySelectorAll(".pos").forEach((b) => (b.disabled = true));
@@ -249,16 +275,19 @@
     await sensorAsk;
     if ("requestVideoFrameCallback" in video) video.requestVideoFrameCallback(frameLoop);
     else state.timers.push(setInterval(sendFrame, 33));
-    let lastCount = 0, lastT = performance.now();
+    let lastCount = 0, lastDrop = 0, lastT = performance.now();
     state.timers.push(setInterval(() => {
       const now = performance.now();
-      const fps = ((state.sent - lastCount) * 1000) / (now - lastT);
-      lastCount = state.sent; lastT = now;
+      const sentNow = state.sent - lastCount, droppedNow = state.dropped - lastDrop;
+      const fps = (sentNow * 1000) / (now - lastT);
+      lastCount = state.sent; lastDrop = state.dropped; lastT = now;
       $("sFps").textContent = fps.toFixed(1);
       $("sDrop").textContent = state.dropped;
+      adapt(sentNow, droppedNow);
       const ws = state.ws;
       if (ws && ws.readyState === 1) {
-        ws.send(JSON.stringify({ type: "stats", sent_fps: Number(fps.toFixed(1)), dropped: state.dropped }));
+        ws.send(JSON.stringify({ type: "stats", sent_fps: Number(fps.toFixed(1)), dropped: state.dropped,
+          level: state.level, quality: state.quality }));
         ws.send(JSON.stringify({ type: "ping", t: performance.now() }));
       }
     }, 2000));

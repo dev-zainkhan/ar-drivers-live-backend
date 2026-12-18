@@ -1,6 +1,6 @@
 """Video files played as live cameras (backup mode): no phone needed for a test or a demo.
 
-Each file plays in its own thread at stream_fps, is fitted into the stream size (black bars,
+Each file plays in its own thread at its camera's frame rate (camera_stream), is fitted into the stream size (black bars,
 never stretched, like the phone page) and JPEG-encoded (the job a phone does), then enters
 the same live pipeline as phone frames: one picture at a time, the newest one is checked, nothing
 is processed ahead of time. A phone that connects on the same position replaces the video.
@@ -104,8 +104,11 @@ class FileSource(threading.Thread):
 
     def run(self) -> None:
         """Read the video in real time, fit it to the stream size and send it like a phone does."""
+        from app.models.schemas import stream_for
+
         s = self.rt.settings
-        w, h = s.stream_width, s.stream_height
+        st = stream_for(s, self.position)
+        w, h = st.width, st.height
         cached = cache_path(self.path, w, h)
         source = cached if cached.exists() else self.path
         cap = cv2.VideoCapture(str(source))
@@ -119,17 +122,16 @@ class FileSource(threading.Thread):
         if big:  # write the small copy while playing the first round
             CACHE_DIR.mkdir(parents=True, exist_ok=True)
             tmp = CACHE_DIR / f"{cached.stem}.{uuid.uuid4().hex[:6]}.part.mp4"
-            writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), s.stream_fps, (w, h))
+            writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), st.fps, (w, h))
             log.info("making a small copy of %s for later rounds", self.path.name)
 
-        interval = 1.0 / max(1, s.stream_fps)
-        quality = int(s.jpeg_quality * 100)
+        interval = 1.0 / max(1, st.fps)
         seq, next_t, fails = 0, time.monotonic(), 0
 
         def video_fps(c) -> float:
             """The video's own frame rate (or the stream rate if unknown)."""
             f = c.get(cv2.CAP_PROP_FPS) or 0
-            return f if 1 <= f <= 240 else float(s.stream_fps)
+            return f if 1 <= f <= 240 else float(st.fps)
 
         src_fps = video_fps(cap)
         idx, play_t = -1, 0.0  # picture last read; video time due now (plays in real time)
@@ -168,6 +170,9 @@ class FileSource(threading.Thread):
                     idx, play_t = -1, 0.0
                     continue
                 fails = 0
+                # frame rate and quality follow the settings while playing (the size is fixed per round)
+                interval = 1.0 / max(1, stream_for(self.rt.settings, self.position).fps)
+                quality = int(self.rt.settings.jpeg_quality * 100)
                 frame = fit(img, w, h)
                 if writer is not None:
                     writer.write(frame)

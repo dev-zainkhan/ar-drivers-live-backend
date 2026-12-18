@@ -181,3 +181,26 @@ def test_almost_no_road_found_falls_back_to_the_lane():
     car_ahead = (0.42, 0.45, 0.58, 0.62)
     assert glare.area < s.road_min_found
     assert on_road(s, "front", car_ahead, glare, now)  # lane area decides, the car keeps its box
+
+
+def _front_road_runs(settings) -> bool:
+    """Stream a few front frames and say whether the road model ran on them."""
+    app = create_app(settings=settings, enable_detector=True, detector_factory=lambda s: CarDetector())
+    app.state.runtime.road_factory = lambda device: FakeRoad()
+    with TestClient(app) as c, c.websocket_connect("/ws/camera/front") as cam:
+        cam.send_text(hello("front"))
+        cam.receive_json(), cam.receive_json()
+        for i in range(60):
+            cam.send_bytes(p.pack_camera_frame(i, time.time() * 1000, JPEG))
+            time.sleep(0.02)
+            if app.state.runtime.pipelines["front"].road is not None:
+                return True
+    return False
+
+
+def test_lane_check_runs_the_road_model_without_road_filtering():
+    # 2026-12-18: the lane lines come from the road model, which used to run only with road_auto,
+    # so the lane check (on by default) never ran while road_auto was off (the default).
+    rates = {"front": 50, "back": 10, "left": 8, "right": 8}
+    assert _front_road_runs(Settings(det_fps=rates, road_auto=False, lane_check=True))
+    assert not _front_road_runs(Settings(det_fps=rates, road_auto=False, lane_check=False))

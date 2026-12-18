@@ -261,7 +261,10 @@ class InferenceThread(threading.Thread):
         GPU and the GIL and every camera got fewer checks (front 13 -> 10 per second)."""
         s = self.rt.settings
         seg = self.rt.road_segmenter
-        if seg is None or not s.road_auto or pos not in ROAD_CAMERAS or s.road_fps <= 0 or now < self._road_due[pos]:
+        # The road area is used only with road_auto; the lane lines (front) are needed for the lane
+        # change check even when road_auto is off (2026-12-18: before, the lane check never ran then).
+        wanted = s.road_auto or (pos == "front" and s.lane_check)
+        if seg is None or not wanted or pos not in ROAD_CAMERAS or s.road_fps <= 0 or now < self._road_due[pos]:
             return
         self._road_due[pos] = now + 1.0 / s.road_fps
         mask = seg.predict(img, frame.server_ts_ms / 1000, s.road_min_area)

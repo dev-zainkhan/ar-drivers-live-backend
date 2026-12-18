@@ -75,7 +75,10 @@ CREATE TABLE IF NOT EXISTS cameras (
     name              TEXT PRIMARY KEY CHECK (name IN ('front', 'left', 'right', 'back')),
     checks_per_second REAL NOT NULL CHECK (checks_per_second >= 0),
     is_on             INTEGER NOT NULL CHECK (is_on IN (0, 1)),
-    horizon_y         REAL NOT NULL DEFAULT 0.45 CHECK (horizon_y BETWEEN 0.05 AND 0.95)
+    horizon_y         REAL NOT NULL DEFAULT 0.45 CHECK (horizon_y BETWEEN 0.05 AND 0.95),
+    stream_fps        INTEGER NOT NULL DEFAULT 0,  -- what the camera sends (0 = not set yet: the default)
+    stream_width      INTEGER NOT NULL DEFAULT 0,
+    stream_height     INTEGER NOT NULL DEFAULT 0
 );
 
 -- Where in the picture something counts as a danger (e.g. our own lane). corners = [[x, y], ...]
@@ -209,6 +212,10 @@ ADVANCED: dict[str, tuple[str, str]] = {
     "ignore_min_inside": ("", "A box is ignored when at least this share of it is inside an ignored area"),
     "sensor_brake": ("yes/no", "Sudden brake from the front phone's GPS speed / accelerometer, when it sends them"),
     "jolt_g": ("g", "Hard jolt from the phone's accelerometer: up/down jerk of at least this"),
+    "incident_need_both": ("yes/no", "With phone sensors, a jolt counts only if the video and the sensors both felt it"),
+    "incident_agree_s": ("s", "The video jolt and the sensor jolt must come within this time"),
+    "incident_agree_g": ("g", "Phone jerk that confirms a jolt seen in the video"),
+    "incident_agree_shift": ("", "Picture jump that confirms a jolt the sensors felt (share of the height)"),
     "crash_g": ("g", "Any jerk this big is a hard jolt (crash), even right after a pothole"),
     "sensor_axis_sign": ("", "+1 or -1: which way the phone reports 'along the car' (check on the real phone)"),
     "gps_brake_window_s": ("s", "Sudden brake from GPS: the speed fall is measured over this time"),
@@ -256,7 +263,9 @@ ADVANCED: dict[str, tuple[str, str]] = {
     "lane_side_max_age_s": ("s", "Only cars and people seen this recently count for the lane check"),
     "back_picture_mirrored": ("yes/no", "The back camera's picture is mirrored (the car's left is on the left of it)"),
     "jpeg_quality": ("", "JPEG quality the phones send (0 to 1)"),
-    "stream_fps": ("fps", "Frames per second the phones send"),
+    "stream_fps": ("fps", "Frames per second the phones send (old apps; each camera's own value in camera_stream wins)"),
+    "adaptive_stream": ("yes/no", "Phones send fewer frames and lower quality by themselves when the Wi-Fi is slow"),
+    "adaptive_rtt_ms": ("ms", "A round trip slower than this means the Wi-Fi is too slow"),
     "stream_width": ("px", "Width of the frames the phones send"),
     "stream_height": ("px", "Height of the frames the phones send"),
     "show_far": ("yes/no", "Also show things farther than their alert distance (white boxes)"),
@@ -331,6 +340,10 @@ ADVANCED_UI: dict[str, tuple[str, str, float, float, float]] = {
     "ignore_min_inside": ("Cameras", "Ignore a box when inside by", 0.1, 1, 0.05),
     "sensor_brake": ("Incidents", "Sudden brake from phone sensors", 0, 1, 1),
     "jolt_g": ("Incidents", "Phone jolt at least (g)", 0.2, 5, 0.1),
+    "incident_need_both": ("Incidents", "Video and sensors must agree", 0, 1, 1),
+    "incident_agree_s": ("Incidents", "Agree within", 0.2, 5, 0.1),
+    "incident_agree_g": ("Incidents", "Sensor jerk that confirms", 0.1, 5, 0.1),
+    "incident_agree_shift": ("Incidents", "Picture jump that confirms", 0.005, 0.2, 0.005),
     "crash_g": ("Incidents", "Phone crash at least (g)", 1, 10, 0.5),
     "sensor_axis_sign": ("Incidents", "Phone axis sign", -1, 1, 2),
     "gps_brake_window_s": ("Incidents", "GPS brake window", 1, 10, 0.5),
@@ -381,6 +394,8 @@ ADVANCED_UI: dict[str, tuple[str, str, float, float, float]] = {
     "back_picture_mirrored": ("Cameras", "Back picture is mirrored", 0, 1, 1),
     "jpeg_quality": ("Phone stream", "JPEG quality", 0.3, 0.95, 0.05),
     "stream_fps": ("Phone stream", "Frames per second", 5, 30, 1),
+    "adaptive_stream": ("Phone stream", "Slow down on weak Wi-Fi", 0, 1, 1),
+    "adaptive_rtt_ms": ("Phone stream", "Slow Wi-Fi above", 100, 2000, 50),
     "stream_width": ("Phone stream", "Frame width", 320, 1280, 16),
     "stream_height": ("Phone stream", "Frame height", 180, 720, 9),
     "show_far": ("Boxes", "Show far things too", 0, 1, 1),
@@ -461,6 +476,14 @@ class Database:
             if "horizon_y" not in {r["name"] for r in con.execute("PRAGMA table_info(cameras)")}:
                 con.execute("ALTER TABLE cameras ADD COLUMN horizon_y REAL NOT NULL DEFAULT 0.45 "
                             "CHECK (horizon_y BETWEEN 0.05 AND 0.95)")
+            # 2026-12-18: each camera sends its own frame rate and picture size.
+            have = {r["name"] for r in con.execute("PRAGMA table_info(cameras)")}
+            for col in ("stream_fps", "stream_width", "stream_height"):
+                if col not in have:
+                    con.execute(f"ALTER TABLE cameras ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
+            for cam, st in d.camera_stream.items():
+                con.execute("UPDATE cameras SET stream_fps = ?, stream_width = ?, stream_height = ? "
+                            "WHERE name = ? AND stream_fps = 0", (st.fps, st.width, st.height, cam))
             con.execute("DELETE FROM advanced_settings WHERE name = 'flat_horizon'")
             # 2026-12-13: boxes use the alert distances of Detection and alerts instead.
             con.execute("DELETE FROM advanced_settings WHERE name IN ('show_car_m', 'show_bike_m', 'show_person_m')")
@@ -503,10 +526,15 @@ class Database:
         for cls, h in s.real_heights_m.items():
             if cls in COCO_IDS:
                 con.execute(f"{verb} INTO yolo_classes VALUES (?, ?, ?, ?)", (cls, object_of_class(cls), COCO_IDS[cls], h))
+        from app.models.schemas import stream_for
+
         for cam in POSITIONS:
+            st = stream_for(s, cam)
             con.execute(
-                f"{verb} INTO cameras (name, checks_per_second, is_on, horizon_y) VALUES (?, ?, ?, ?)",
-                (cam, getattr(s.det_fps, cam), int(s.camera_on.get(cam, True)), s.horizon_y.get(cam, 0.45)),
+                f"{verb} INTO cameras (name, checks_per_second, is_on, horizon_y, stream_fps, stream_width, stream_height) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (cam, getattr(s.det_fps, cam), int(s.camera_on.get(cam, True)), s.horizon_y.get(cam, 0.45),
+                 st.fps, st.width, st.height),
             )
         for cam, r in s.ignore_regions.items():
             if r is not None:
@@ -603,6 +631,9 @@ class Database:
                 data["det_fps"][r["name"]] = r["checks_per_second"]
                 data["camera_on"][r["name"]] = bool(r["is_on"])
                 data.setdefault("horizon_y", {p: 0.45 for p in POSITIONS})[r["name"]] = r["horizon_y"] if "horizon_y" in r.keys() else 0.45
+                if "stream_fps" in r.keys() and r["stream_fps"] > 0:
+                    data["camera_stream"][r["name"]] = {"fps": r["stream_fps"], "width": r["stream_width"],
+                                                        "height": r["stream_height"]}
             zones = {}
             for r in con.execute("SELECT * FROM warning_areas"):
                 zones[f"{r['camera']}_{r['object']}"] = {"polygon": json.loads(r["corners"])}

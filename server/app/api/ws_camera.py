@@ -54,11 +54,11 @@ async def camera_ws(ws: WebSocket, position: str) -> None:
         client=str(hello.get("client", "")),
         video_name=str(hello.get("video_name", "")),
         close=close_replaced,
+        send=ws.send_json,
     )
     await rt.register_camera(position, conn)
-    s = rt.settings
     await ws.send_json(protocol.msg_ack(position, session, time.time() * 1000))
-    await ws.send_json(protocol.msg_config(s.stream_fps, s.jpeg_quality, s.stream_width, s.stream_height))
+    await ws.send_json(rt.config_msg(position))  # this camera's frame rate and size
 
     try:
         while True:

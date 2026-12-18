@@ -103,6 +103,41 @@ def patch_settings(request: Request, body: dict[str, Any]) -> dict:
     return rt.settings.model_dump()
 
 
+@router.post("/calibrate/distance")
+def calibrate_distance(request: Request, body: dict[str, Any]) -> dict:
+    """Distance calibration: {"camera": "front", "real_distance_m": 10, "track_id": 7 (optional),
+    "apply": true}. Put a car (or a person) at a measured distance in front of the camera, then call
+    this: the server works out the camera's view angle (hfov_deg) that makes it read that distance.
+    With "apply" it is saved and used at once. Do it at 5, 10 and 20 m and keep the middle value."""
+    rt = _rt(request)
+    cam = body.get("camera", "front")
+    if cam not in POSITIONS:
+        raise _bad("BAD_POSITION", "camera must be front, back, left or right")
+    dist = body.get("real_distance_m")
+    if isinstance(dist, bool) or not isinstance(dist, (int, float)) or not 1 <= dist <= 100:
+        raise _bad("BAD_DISTANCE", "real_distance_m must be a number from 1 to 100")
+    tid = body.get("track_id")
+    if tid is not None and (isinstance(tid, bool) or not isinstance(tid, int)):
+        raise _bad("BAD_TRACK", "track_id must be a number from an overlay")
+    try:
+        result = rt.calibrate_distance(cam, float(dist), tid)
+    except ValueError as e:
+        raise _bad("NOTHING_TO_MEASURE", str(e), 409)
+    from app.storage.db import ADVANCED_UI
+
+    lo, hi = ADVANCED_UI["hfov_deg"][2], ADVANCED_UI["hfov_deg"][3]
+    result["ok"] = lo <= result["hfov_deg"] <= hi
+    if not result["ok"]:
+        result["message"] = f"{result['hfov_deg']} degrees is outside {lo} to {hi}: check the distance and that the whole object is in view"
+    result["applied"] = False
+    if body.get("apply") and result["ok"]:
+        new = Settings.model_validate({**rt.settings.model_dump(), "hfov_deg": result["hfov_deg"]})
+        rt.db.save_settings(new)
+        rt.apply_settings(new)
+        result["applied"] = True
+    return result
+
+
 @router.post("/settings/alerts/reset")
 def reset_alerts(request: Request) -> dict:
     """'Reset to recommended' on the Detection and alerts screen (slide 35)."""

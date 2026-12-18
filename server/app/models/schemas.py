@@ -44,6 +44,25 @@ class ObjectAlert(BaseModel):
         return self
 
 
+class CameraStream(BaseModel):
+    """What one camera sends: frames per second and picture size (2026-12-18). The screen only needs
+    a smooth picture where the driver looks most (front); the other cameras send fewer frames, which
+    saves Wi-Fi. The front picture is bigger so far sign boards can be read."""
+    fps: int = Field(30, ge=5, le=30)
+    width: int = Field(640, ge=320, le=1280)
+    height: int = Field(360, ge=180, le=720)
+
+
+def _default_camera_stream() -> dict[str, "CameraStream"]:
+    """Front 30 fps at 960x540, back 15 fps, sides 12 fps at 640x360."""
+    return {
+        "front": CameraStream(fps=30, width=960, height=540),
+        "back": CameraStream(fps=15),
+        "left": CameraStream(fps=12),
+        "right": CameraStream(fps=12),
+    }
+
+
 class VisionType(BaseModel):
     """The driver's vision problems (Vision type screen)."""
     peripheral_vision: bool = False
@@ -125,6 +144,12 @@ def _default_zones() -> dict[str, Zone]:
         "back_people": lane(0.05, 0.95, 0.38, 0.62, 0.45),
         "back_vehicles": lane(0.18, 0.82, 0.45, 0.55, 0.45),
     }
+
+
+def stream_for(settings: "Settings", position: str) -> CameraStream:
+    """The frame rate and size this camera should send (its camera_stream entry)."""
+    return settings.camera_stream.get(position) or CameraStream(
+        fps=settings.stream_fps, width=settings.stream_width, height=settings.stream_height)
 
 
 class Settings(BaseModel):
@@ -259,6 +284,14 @@ class Settings(BaseModel):
     jolt_g: float = Field(1.0, gt=0, le=10)  # hard jolt: up/down jerk of the phone, in g
     crash_g: float = Field(2.5, gt=0, le=20)  # any jerk this big is a hard jolt (crash), even on a pothole
     sensor_axis_sign: int = Field(1, ge=-1, le=1)  # +1 or -1: flips "along the car" if a phone reports it the other way
+    # Video and sensors agree (2026-12-18): while the front phone sends its sensors, a hard jolt is
+    # saved only when the picture AND the phone both jolted within incident_agree_s (a knock on the
+    # phone holder, or a shaky picture alone, is not an accident). A crash (crash_g, jolt_crash_shift)
+    # is saved at once. Without sensors the video alone decides, as before.
+    incident_need_both: bool = True
+    incident_agree_s: float = Field(1.0, gt=0, le=5)
+    incident_agree_g: float = Field(0.5, gt=0, le=10)  # the phone's up/down jerk that confirms a video jolt
+    incident_agree_shift: float = Field(0.02, gt=0, le=1)  # the picture jump that confirms a sensor jolt
     gps_brake_window_s: float = Field(3.0, gt=0, le=10)  # GPS speed comes ~1 per second: measure the fall over this
     sensors_max_age_s: float = Field(2.0, gt=0, le=30)  # status shows "sensors" while a motion message came within this
     incident_after_s: float = 5.0  # wait this long after the event, so the video shows what followed
@@ -344,9 +377,15 @@ class Settings(BaseModel):
     speech_speed: float = Field(1.0, ge=0.5, le=2.0)  # "Speech speed" 1.0x (slide 34)
     ar_mirror: bool = False
     jpeg_quality: float = 0.7
+    # Old single values (kept for older apps); camera_stream below wins for every camera.
     stream_fps: int = 30
     stream_width: int = 640
     stream_height: int = 360
+    camera_stream: dict[Position, CameraStream] = Field(default_factory=_default_camera_stream)
+    # Phones lower their frame rate and JPEG quality by themselves when the Wi-Fi cannot keep up
+    # (frames waiting to be sent, or a slow round trip), and go back up when it is fine again.
+    adaptive_stream: bool = True
+    adaptive_rtt_ms: float = Field(400, ge=50, le=5000)  # a round trip slower than this counts as "Wi-Fi too slow"
     # Boxes (2026-12-13): only things within the alert distance set in Detection and alerts get a
     # box (red in the apps); farther ones are not sent at all. show_far = True shows them again.
     show_far: bool = False

@@ -71,6 +71,7 @@ class CameraConn:
     client: str = ""
     video_name: str = ""
     close: Callable[[dict], Any] | None = None  # async callable(msg) that tells the old node and closes it
+    send: Callable[[dict], Any] | None = None  # async callable(msg): a message to this phone (new config)
     motion_ts: float = 0.0  # when the last usable `motion` (phone sensors) message came
 
 
@@ -85,6 +86,7 @@ class CameraPipeline:
         self.det_seq: int | None = None
         self.road = None  # latest RoadMask from the road model (front/back only)
         self.lanes = LaneWatcher()  # lane change check (front only)
+        self.frame_size: tuple[int, int] | None = None  # (width, height) of the last checked picture
 
     def set_road(self, mask) -> None:
         """Use a new road model result for this camera's on-road checks."""
@@ -266,12 +268,78 @@ class Runtime:
         smoother_changed = any(
             getattr(new, f) != getattr(self.settings, f) for f in ("smoother_alpha", "smoother_max_predict_s", "smoother_drop_s")
         )
+        stream_changed = any(getattr(new, f) != getattr(self.settings, f)
+                             for f in ("camera_stream", "jpeg_quality", "adaptive_stream", "adaptive_rtt_ms"))
         for name in Settings.model_fields:
             setattr(self.settings, name, getattr(new, name))
+        if stream_changed:
+            self.send_configs()
         if smoother_changed:
             for pl in self.pipelines.values():
                 pl.reset()
         self.broadcaster.publish_json({"type": "settings", "settings": self.settings.model_dump()})
+
+    def config_msg(self, position: str) -> dict:
+        """The config message for one camera: its frame rate, size, JPEG quality and adaptive rule."""
+        from app.models.schemas import stream_for
+
+        st, s = stream_for(self.settings, position), self.settings
+        msg = protocol.msg_config(st.fps, s.jpeg_quality, st.width, st.height)
+        msg["adaptive"] = {"on": s.adaptive_stream, "rtt_ms": s.adaptive_rtt_ms}
+        return msg
+
+    def send_configs(self) -> None:
+        """Tell every connected phone its (new) frame rate and size. Any thread (PATCH /api/settings
+        runs in a worker thread): the sending is handed to the event loop."""
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(self._send_configs_now)
+
+    def _send_configs_now(self) -> None:
+        """send_configs() on the event loop."""
+        for pos, conn in self.cameras.items():
+            if conn is not None and conn.send is not None:
+                asyncio.ensure_future(self._send_safe(conn, self.config_msg(pos)))
+
+    @staticmethod
+    async def _send_safe(conn: "CameraConn", msg: dict) -> None:
+        """Send to a phone; a closed socket is ignored (its own loop cleans up)."""
+        try:
+            await conn.send(msg)
+        except Exception:
+            pass
+
+    def calibrate_distance(self, position: str, real_distance_m: float, track_id: int | None = None) -> dict:
+        """Distance calibration: an object stands at a measured distance in this camera's view (a car
+        5, 10 or 20 m ahead). Its box gives the view angle (hfov_deg) that makes it read exactly that
+        distance. Uses the given track, else the biggest vehicle or person seen in the last second.
+        Returns what was measured; nothing is changed here (the REST route applies it)."""
+        from app.core.distance import hfov_from_known_distance
+
+        pl = self.pipelines[position]
+        s = self.settings
+        now_t = None
+        with pl.lock:
+            if pl.frame_size is None:
+                raise ValueError(f"the {position} camera has not been checked yet")
+            w, h = pl.frame_size
+            tracks = list(pl.tracker.tracks.values())
+            if tracks:
+                now_t = max(tr.last_det_t for tr in tracks)
+            if track_id is not None:
+                cand = [tr for tr in tracks if tr.track_id == track_id]
+            else:
+                cand = [tr for tr in tracks if tr.group in ("vehicles", "people") and now_t - tr.last_det_t <= 1.0]
+            cand = [tr for tr in cand if tr.cls in s.real_heights_m]
+            if not cand:
+                raise ValueError("no car, motorcycle or person is seen on this camera now" if track_id is None
+                                 else f"track {track_id} is not seen on this camera")
+            tr = max(cand, key=lambda x: x.box[3] - x.box[1])
+            box_px = (tr.box[3] - tr.box[1]) * h
+            before = tr.distance_m
+        hfov = hfov_from_known_distance(box_px, s.real_heights_m[tr.cls], real_distance_m, w, h)
+        return {"camera": position, "track_id": tr.track_id, "cls": tr.cls, "box_height_px": round(box_px, 1),
+                "frame": [w, h], "distance_before_m": None if before is None else round(before, 2),
+                "real_distance_m": real_distance_m, "hfov_before_deg": s.hfov_deg, "hfov_deg": round(hfov, 2)}
 
     # ---------------- camera registry (event loop) ----------------
     async def register_camera(self, position: str, conn: CameraConn) -> None:
@@ -394,6 +462,7 @@ class Runtime:
         t = frame.server_ts_ms / 1000
         pl = self.pipelines[position]
         with pl.lock:
+            pl.frame_size = (w, h)
             tracks = pl.tracker.update(dets, t, w, h)
             levels, changed = pl.engine.update(tracks, time.time())
             pl.levels = levels
