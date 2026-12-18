@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Backup videos</title>
+  <link rel="stylesheet" href="camera.css">
+</head>
+<body>
+  <header>
+    <h1>Backup videos</h1>
+    <a class="pill" href="live.html">Phone camera</a>
+  </header>
+  <p class="muted">
+    The laptop plays a video as a camera, frame by frame in real time, exactly like a phone sends it:
+    every picture goes through the same live detection and the apps get it with its boxes. A phone that
+    connects on a position replaces its video.
+  </p>
+
+  <section>
+    <h2>Cameras</h2>
+    <div id="cams" class="cams"></div>
+    <div class="positions" style="margin-top:12px">
+      <button id="startAll">Start all backup videos</button>
+      <button id="stopAll">Stop all videos</button>
+    </div>
+    <div id="msg" class="muted"></div>
+  </section>
+
+  <details>
+    <summary>Add a video from this phone or laptop</summary>
+    <label>Camera it was filmed with
+      <select id="upCam"><option>front</option><option>back</option><option>left</option><option>right</option></select>
+    </label>
+    <label class="big file" style="margin-top:12px">Choose and upload a video
+      <input id="upFile" type="file" accept="video/*">
+    </label>
+    <div id="upMsg" class="muted"></div>
+  </details>
+
+  <script src="backup.js"></script>
+</body>
+</html>

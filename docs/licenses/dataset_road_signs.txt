@@ -1,0 +1,15 @@
+Dataset: road_signs (63 sign classes in road_objects.pt)
+
+Source
+  Street Sign Set (StreetSignSet) by Alessandro Ferrante
+  Hugging Face: AlessandroFerrante/StreetSignSet
+  Kaggle: https://www.kaggle.com/datasets/ferrantealessandro/street-sign-set (DOI 10.34740/KAGGLE/DS/8410752)
+  Roboflow: https://universe.roboflow.com/alessandros-workspace/street-sign-set-xzdde
+  Format: YOLO boxes, 63 classes (European signs). ~4000 images from earlier Kaggle datasets,
+  ~3000 added by the author from other sources and street mapping services, labelled by hand.
+
+License
+  CC BY 4.0 (README.md: "license: cc-by-4.0").
+
+Attribution (CC BY 4.0)
+  Street Sign Set, Alessandro Ferrante, Kaggle / Hugging Face, CC BY 4.0.

@@ -1,0 +1,22 @@
+Dataset: speed_breakers (used as class "speed_breaker" in road_objects.pt)
+
+Source
+  Downloaded from Hugging Face: Aditya2302/speed-breaker-rumbler-dataset (folder dataset1/)
+  Paper: Shenoy et al., "Real-Time Detection of Speed Breakers and Rumblers Using Advanced Deep
+  Learning Algorithms", IEEE CSPA 2026, https://ieeexplore.ieee.org/document/11517886
+  Format: YOLOv8 boxes, one class. 787 train, 180 val (the authors' own split).
+  Roads: India (day and night). Composite of:
+    - ~380 day images from "Speed Hump/Bump Dataset", V. S. K. P. Varma, Mendeley Data,
+      DOI 10.17632/xt5bjdhy5g.1, CC BY 4.0
+    - ~240 rumble strip images from Roboflow Universe
+    - ~340 night images taken by the paper's authors
+
+License
+  CC BY 4.0 (README.md: "license: cc-by-4.0"; the annotations are the authors' own work).
+
+Known problem (checked 2026-12-09)
+  26 val pictures are identical to train pictures and 38 (21% of val) are near-identical
+  (difference hash within 4 bits). build_road_objects_dataset.py now drops them from val.
+
+Attribution (CC BY 4.0)
+  Speed Breaker and Rumbler Detection Dataset, Aditya Shenoy et al., Hugging Face, CC BY 4.0.

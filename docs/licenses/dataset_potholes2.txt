@@ -1,0 +1,16 @@
+Dataset: potholes2 (used as class "pothole" in road_objects.pt)
+
+Source
+  Downloaded from Hugging Face: keremberke/pothole-segmentation
+  https://huggingface.co/datasets/keremberke/pothole-segmentation
+  Format: Roboflow COCO json in train.zip / valid.zip / test.zip (segmentation; only the
+  "bbox" of each annotation is used). 80 train + 5 test (-> our train), 5 valid (-> our val).
+
+License
+  NOT written in the downloaded zip files (no README or license inside them).
+  The build script lists it as CC BY 4.0, as stated on the Hugging Face dataset card when it was
+  downloaded. Check the card again before publishing results; if it is not CC BY 4.0 or similar,
+  leave this dataset out (it is only 90 pictures).
+
+Attribution (if CC BY 4.0)
+  "pothole-segmentation" by keremberke (from Roboflow Universe), Hugging Face, CC BY 4.0.

@@ -1,0 +1,20 @@
+Dataset: potholes (used as class "pothole" in road_objects.pt)
+
+Source
+  Downloaded from Hugging Face: Ryukijano/Pothole-detection-Yolov8
+  Original: Roboflow Universe, "Potholes Detection" v1 (2023-02-19), workspace project-ssayl
+  https://universe.roboflow.com/project-ssayl/potholes-detection-d4rma/dataset/1
+  Format: YOLOv8 boxes, one class ("0" = pothole), images resized to 640x640,
+  3 versions per source image (50% horizontal flip) in the Roboflow export.
+  We use 100 train + 100 test (both -> our train) + 100 valid (-> our val).
+
+License
+  We use this dataset under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),
+  decided by the team on 2026-12-09.
+  Two licenses are written in the downloaded files:
+    - README.dataset.txt and data.yaml (Roboflow export): "License: CC BY 4.0"
+    - README.md (Hugging Face card of the re-upload): "license: openrail"
+  The Roboflow original is the source of the pictures and labels, so its CC BY 4.0 is used.
+
+Attribution (CC BY 4.0)
+  "Potholes Detection" by a Roboflow user (project-ssayl), Roboflow Universe, CC BY 4.0.

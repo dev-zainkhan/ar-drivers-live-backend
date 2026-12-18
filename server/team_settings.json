@@ -1,0 +1,448 @@
+{
+  "imgsz": 640,
+  "cv_threads": 1,
+  "torch_threads": 2,
+  "conf": 0.35,
+  "iou": 0.5,
+  "det_fps": {
+    "front": 20.0,
+    "back": 10.0,
+    "left": 8.0,
+    "right": 8.0
+  },
+  "camera_on": {
+    "front": true,
+    "left": true,
+    "right": true,
+    "back": true
+  },
+  "include_other_vehicles": true,
+  "hfov_deg": 67.0,
+  "hold_seconds": 1.0,
+  "caution_factor": 1.5,
+  "confirm_detections": 2,
+  "track_low_conf": 0.15,
+  "track_iou": 0.3,
+  "min_box_height_px": 4.0,
+  "voice_gap_s": 2.0,
+  "voice_repeat_s": 5.0,
+  "vehicle_close_m": 7.0,
+  "closing_speed_mps": 2.0,
+  "ttc_danger_s": 3.0,
+  "path_width": 0.6,
+  "path_min_overlap": 0.3,
+  "side_min_track_s": 0.8,
+  "road_width_factor": 2.0,
+  "road_above_horizon": 0.04,
+  "road_auto": false,
+  "road_filter": false,
+  "road_fps": 4.0,
+  "road_max_age_s": 2.0,
+  "road_check_side": 0.03,
+  "road_check_below": 0.05,
+  "people_road_side": 0.01,
+  "people_road_below": 0.02,
+  "road_min_area": 0.01,
+  "road_min_found": 0.04,
+  "lane_check": true,
+  "lane_say_clear": true,
+  "lane_band_top": 0.72,
+  "lane_band_bottom": 0.95,
+  "lane_min_rows": 3,
+  "lane_min_width": 0.08,
+  "lane_one_line": false,
+  "lane_width_change": 0.25,
+  "lane_width_reset": 8,
+  "lane_cross_edge": 0.15,
+  "lane_width_alpha": 0.3,
+  "lane_max_offset": 0.8,
+  "lane_drift": 0.25,
+  "lane_drift_s": 0.6,
+  "lane_jump": 0.4,
+  "lane_after_cross_s": 2.0,
+  "lane_settle_s": 4.0,
+  "lane_baseline_s": 20.0,
+  "lane_warmup": 8,
+  "lane_lost_s": 2.0,
+  "lane_side_m": 15.0,
+  "lane_back_m": 20.0,
+  "lane_side_max_age_s": 1.0,
+  "back_picture_mirrored": false,
+  "road_info_min_conf": 0.3,
+  "night_enhance": true,
+  "night_dark_level": 70.0,
+  "night_clahe_clip": 3.0,
+  "night_gamma": 1.8,
+  "ocr_fps": 3.0,
+  "ocr_top": 0.9,
+  "ocr_min_conf": 0.4,
+  "ocr_min_height": 0.03,
+  "ocr_same_ratio": 0.7,
+  "board_show_s": 5.0,
+  "board_repeat_s": 25.0,
+  "ocr_fuzzy_max": 2,
+  "sign_model_min_conf": 0.9,
+  "merge_iou": 0.5,
+  "board_sign_max_age_s": 3.0,
+  "road_objects_fps": 6.0,
+  "camera_height_m": 1.3,
+  "horizon_y": {
+    "front": 0.45,
+    "left": 0.45,
+    "right": 0.45,
+    "back": 0.45
+  },
+  "record_seconds": 90.0,
+  "record_fps": 10.0,
+  "incident_cooldown_s": 10.0,
+  "incident_auto": true,
+  "brake_auto": false,
+  "sensor_brake": true,
+  "jolt_g": 1.0,
+  "crash_g": 2.5,
+  "sensor_axis_sign": 1,
+  "gps_brake_window_s": 3.0,
+  "sensors_max_age_s": 2.0,
+  "incident_after_s": 5.0,
+  "incident_cause_cooldown_s": 30.0,
+  "motion_every_n": 2,
+  "motion_cut_response": 0.3,
+  "brake_decel_mps2": 4.0,
+  "brake_window_s": 0.8,
+  "brake_min_s": 0.4,
+  "brake_max_decel_mps2": 12.0,
+  "brake_confirm_s": 1.0,
+  "motion_min_points": 25,
+  "brake_min_speed_kmh": 15.0,
+  "brake_drop_ratio": 0.25,
+  "jolt_shift": 0.04,
+  "jolt_factor": 3.0,
+  "jolt_crash_shift": 0.15,
+  "jolt_pothole_window_s": 1.5,
+  "jolt_flat_near_m": 8.0,
+  "peripheral_side_factor": 1.5,
+  "approach_max_m": 20.0,
+  "approach_window_s": 1.0,
+  "smoother_alpha": 0.5,
+  "smoother_max_predict_s": 0.3,
+  "smoother_drop_s": 0.7,
+  "zones": {
+    "front_people": {
+      "x_min": 0.0,
+      "x_max": 1.0,
+      "y_min": 0.0,
+      "y_max": 1.0,
+      "polygon": [
+        [
+          0.244,
+          1.0
+        ],
+        [
+          0.816,
+          1.0
+        ],
+        [
+          0.576,
+          0.725
+        ],
+        [
+          0.484,
+          0.725
+        ]
+      ]
+    },
+    "front_vehicles": {
+      "x_min": 0.0,
+      "x_max": 1.0,
+      "y_min": 0.0,
+      "y_max": 1.0,
+      "polygon": [
+        [
+          0.333,
+          1.0
+        ],
+        [
+          0.728,
+          1.0
+        ],
+        [
+          0.562,
+          0.725
+        ],
+        [
+          0.498,
+          0.725
+        ]
+      ]
+    },
+    "left_people": {
+      "x_min": 0.0,
+      "x_max": 1.0,
+      "y_min": 0.0,
+      "y_max": 1.0,
+      "polygon": [
+        [
+          0.0,
+          0.3
+        ],
+        [
+          1.0,
+          0.3
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "left_vehicles": {
+      "x_min": 0.0,
+      "x_max": 1.0,
+      "y_min": 0.0,
+      "y_max": 1.0,
+      "polygon": [
+        [
+          0.0,
+          0.3
+        ],
+        [
+          1.0,
+          0.3
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "right_people": {
+      "x_min": 0.0,
+      "x_max": 1.0,
+      "y_min": 0.0,
+      "y_max": 1.0,
+      "polygon": [
+        [
+          0.0,
+          0.3
+        ],
+        [
+          1.0,
+          0.3
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "right_vehicles": {
+      "x_min": 0.0,
+      "x_max": 1.0,
+      "y_min": 0.0,
+      "y_max": 1.0,
+      "polygon": [
+        [
+          0.0,
+          0.3
+        ],
+        [
+          1.0,
+          0.3
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "back_people": {
+      "x_min": 0.0,
+      "x_max": 1.0,
+      "y_min": 0.0,
+      "y_max": 1.0,
+      "polygon": [
+        [
+          0.116,
+          1.0
+        ],
+        [
+          0.884,
+          1.0
+        ],
+        [
+          0.561,
+          0.735
+        ],
+        [
+          0.439,
+          0.735
+        ]
+      ]
+    },
+    "back_vehicles": {
+      "x_min": 0.0,
+      "x_max": 1.0,
+      "y_min": 0.0,
+      "y_max": 1.0,
+      "polygon": [
+        [
+          0.235,
+          1.0
+        ],
+        [
+          0.765,
+          1.0
+        ],
+        [
+          0.542,
+          0.735
+        ],
+        [
+          0.458,
+          0.735
+        ]
+      ]
+    }
+  },
+  "ignore_regions": {
+    "front": null,
+    "left": null,
+    "right": null,
+    "back": null
+  },
+  "side_camera_facing": "rear",
+  "side_own_car_width": 0.35,
+  "side_own_car_top": 0.1,
+  "ignore_min_inside": 0.8,
+  "real_heights_m": {
+    "person": 1.7,
+    "car": 1.5,
+    "bus": 3.0,
+    "truck": 3.0,
+    "motorcycle": 1.4,
+    "bicycle": 1.4,
+    "traffic light": 0.9,
+    "stop sign": 0.75,
+    "road sign": 0.6,
+    "rickshaw": 1.8
+  },
+  "alerts": {
+    "vehicles": {
+      "title": "Vehicles",
+      "is_safety": true,
+      "detect": true,
+      "announce": true,
+      "alert_at_m": 20.0,
+      "recommended_m": 20.0,
+      "min_m": 5.0,
+      "max_m": 20.0,
+      "show_text": true,
+      "phase": 1
+    },
+    "people": {
+      "title": "People",
+      "is_safety": true,
+      "detect": true,
+      "announce": true,
+      "alert_at_m": 6.0,
+      "recommended_m": 6.0,
+      "min_m": 2.0,
+      "max_m": 15.0,
+      "show_text": true,
+      "phase": 1
+    },
+    "traffic_lights": {
+      "title": "Traffic lights",
+      "is_safety": true,
+      "detect": true,
+      "announce": true,
+      "alert_at_m": 15.0,
+      "recommended_m": 15.0,
+      "min_m": 5.0,
+      "max_m": 30.0,
+      "show_text": true,
+      "phase": 1
+    },
+    "traffic_signs": {
+      "title": "Traffic signs",
+      "is_safety": false,
+      "detect": true,
+      "announce": true,
+      "alert_at_m": 17.0,
+      "recommended_m": 17.0,
+      "min_m": 5.0,
+      "max_m": 30.0,
+      "show_text": true,
+      "phase": 1
+    },
+    "speed_breakers": {
+      "title": "Speed breakers",
+      "is_safety": false,
+      "detect": true,
+      "announce": true,
+      "alert_at_m": 14.0,
+      "recommended_m": 14.0,
+      "min_m": 5.0,
+      "max_m": 30.0,
+      "show_text": false,
+      "phase": 1
+    },
+    "potholes": {
+      "title": "Potholes",
+      "is_safety": false,
+      "detect": true,
+      "announce": true,
+      "alert_at_m": 20.0,
+      "recommended_m": 20.0,
+      "min_m": 5.0,
+      "max_m": 20.0,
+      "show_text": false,
+      "phase": 1
+    },
+    "sign_boards": {
+      "title": "Sign boards",
+      "is_safety": false,
+      "detect": true,
+      "announce": false,
+      "alert_at_m": 15.0,
+      "recommended_m": 6.0,
+      "min_m": 2.0,
+      "max_m": 15.0,
+      "show_text": true,
+      "phase": 1
+    }
+  },
+  "vision": {
+    "peripheral_vision": true,
+    "night_blindness": true,
+    "night_vision": true
+  },
+  "voice": true,
+  "beep": false,
+  "volume": 1.0,
+  "speech_speed": 1.1,
+  "ar_mirror": false,
+  "jpeg_quality": 0.7,
+  "stream_fps": 30,
+  "stream_width": 640,
+  "stream_height": 360,
+  "show_far": false,
+  "show_all_cameras": true,
+  "backup_on_start": true
+}
